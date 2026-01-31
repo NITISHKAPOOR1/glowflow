@@ -1,0 +1,521 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>GlowFlow Pro | Salon Management</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
+    <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;600&family=Playfair+Display:wght@700&display=swap" rel="stylesheet">
+    <style>
+        body { font-family: 'Poppins', sans-serif; background-color: #fcf8f7; color: #444; padding-bottom: 60px; }
+        .brand-font { font-family: 'Playfair Display', serif; }
+        .glass-card { background: rgba(255, 255, 255, 0.95); backdrop-filter: blur(10px); border: 1px solid rgba(255, 255, 255, 0.4); }
+        .tab-active { border-bottom: 3px solid #a98467; color: #a98467; font-weight: 600; }
+        .hidden { display: none !important; }
+        .gradient-btn { background: linear-gradient(135deg, #d4a373 0%, #a98467 100%); transition: all 0.3s ease; }
+        .due-row { background-color: #fef2f2 !important; color: #dc2626 !important; }
+        tr.cursor-pointer:hover { background-color: #f9f5f3; }
+        
+        #login-overlay { background: linear-gradient(rgba(20,20,20,0.8), rgba(20,20,20,0.8)), url('https://images.unsplash.com/photo-1521590832167-7bcbfaa6381f?auto=format&fit=crop&w=1200&q=80'); background-size: cover; background-position: center; }
+
+        @keyframes blink {
+            0% { opacity: 1; transform: scale(1); }
+            50% { opacity: 0.8; transform: scale(1.01); }
+            100% { opacity: 1; transform: scale(1); }
+        }
+        .support-ribbon {
+            position: fixed;
+            bottom: 0;
+            left: 0;
+            right: 0;
+            background: #059669;
+            color: white;
+            text-align: center;
+            padding: 10px;
+            font-weight: bold;
+            font-size: 14px;
+            z-index: 200;
+            animation: blink 2s infinite ease-in-out;
+            box-shadow: 0 -2px 10px rgba(0,0,0,0.1);
+        }
+
+        @media print {
+            body * { visibility: hidden !important; }
+            #print-area, #print-area * { visibility: visible !important; }
+            #print-area { position: absolute; left: 0; top: 0; width: 100%; border: none !important; box-shadow: none !important; margin: 0; padding: 0; }
+            .no-print, .support-ribbon, #action-buttons { display: none !important; }
+        }
+    </style>
+</head>
+<body class="p-4 md:p-8">
+
+    <div id="login-overlay" class="fixed inset-0 z-[100] flex items-center justify-center">
+        <div class="glass-card p-10 rounded-[2rem] shadow-2xl w-full max-w-md text-center">
+            <h1 class="text-5xl brand-font text-stone-800 mb-2">GlowFlow</h1>
+            <p class="text-stone-500 mb-8 tracking-widest text-xs uppercase font-bold">Salon Management</p>
+            <div id="login-form" class="space-y-4">
+                <input type="text" id="username" placeholder="Username" class="w-full p-4 rounded-2xl border border-stone-200 outline-none focus:ring-2 focus:ring-stone-400 text-center">
+                <input type="password" id="password" placeholder="Password" class="w-full p-4 rounded-2xl border border-stone-200 outline-none focus:ring-2 focus:ring-stone-400 text-center">
+                <button onclick="handleLogin()" class="w-full gradient-btn text-white py-4 rounded-2xl font-bold shadow-lg">LOGIN</button>
+            </div>
+            <div id="expiry-msg" class="hidden mt-4 p-4 bg-red-50 text-red-600 rounded-xl font-bold border border-red-200">
+                Licence Expired, Contact Developer
+            </div>
+        </div>
+    </div>
+
+    <div id="main-content" class="max-w-6xl mx-auto hidden">
+        <header class="flex flex-col md:flex-row justify-between items-center mb-10 gap-6 no-print">
+            <div>
+                <h1 class="text-4xl brand-font text-stone-800">GlowFlow</h1>
+                <p class="text-stone-400 text-xs uppercase tracking-widest font-semibold">Luxury Parlor Billing</p>
+            </div>
+            <nav class="flex items-center space-x-2 bg-white p-1 rounded-2xl shadow-sm">
+                <button onclick="switchTab('billing-tab')" id="nav-billing" class="px-8 py-2 tab-active transition-all rounded-xl">POS</button>
+                <button onclick="switchTab('history-tab')" id="nav-history" class="px-8 py-2 text-stone-400 transition-all rounded-xl">Archive</button>
+                <button onclick="handleLogout()" class="px-4 py-2 text-red-400"><i class="fas fa-power-off"></i></button>
+            </nav>
+        </header>
+
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-8">
+            <div class="lg:col-span-2 space-y-6">
+                <div id="billing-tab" class="tab-content no-print">
+                    <div class="space-y-6">
+                        <div class="glass-card p-8 rounded-3xl shadow-sm">
+                            <h2 class="text-xs font-bold uppercase tracking-widest text-stone-400 mb-4">Customer & Payment</h2>
+                            <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+                                <input type="text" id="custName" oninput="renderCart()" placeholder="Client Name" class="p-3 rounded-xl bg-stone-50 outline-none border border-stone-100">
+                                <input type="tel" id="custPhone" oninput="formatPhoneNumber(); renderCart()" placeholder="Mobile" class="p-3 rounded-xl bg-stone-50 outline-none border border-stone-100">
+                                <select id="payMethod" onchange="renderCart()" class="p-3 rounded-xl bg-stone-50 outline-none border border-stone-100">
+                                    <option value="Cash">Cash</option>
+                                    <option value="UPI / GPay">UPI / GPay</option>
+                                    <option value="Card">Card</option>
+                                    <option value="Due">Payment Due</option>
+                                </select>
+                                <input type="number" id="billDiscount" oninput="renderCart()" placeholder="Discount (₹)" class="p-3 rounded-xl bg-stone-100 outline-none border border-stone-200 font-bold text-green-700">
+                            </div>
+                        </div>
+
+                        <div class="glass-card p-8 rounded-3xl shadow-sm">
+                            <h2 class="text-xs font-bold uppercase tracking-widest text-stone-400 mb-4">Add Services</h2>
+                            <div class="grid grid-cols-1 md:grid-cols-3 gap-4 items-end">
+                                <div>
+                                    <select id="serviceDropdown" onchange="updatePriceField()" class="w-full p-3 rounded-xl bg-stone-50 border-none outline-none">
+                                        <option value="">-- Choose --</option>
+                                        <option value="Haircut" data-price="250">Haircut</option>
+                                        <option value="Facial" data-price="1200">Facial</option>
+                                        <option value="Manicure" data-price="450">Manicure</option>
+                                        <option value="Hair Color" data-price="1500">Hair Color</option>
+                                        <option value="Bridal Makeup" data-price="5000">Bridal Makeup</option>
+                                        <option value="Custom" data-price="0">Other</option>
+                                    </select>
+                                </div>
+                                <div>
+                                    <input type="number" id="servicePrice" placeholder="Rate" class="w-full p-3 rounded-xl bg-stone-50 border-none outline-none">
+                                </div>
+                                <button onclick="addSelectedService()" class="bg-stone-800 text-white py-3 rounded-xl text-xs font-bold uppercase">Add to Bill</button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div id="history-tab" class="tab-content hidden no-print">
+                    <div class="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">
+                        <div class="p-4 bg-blue-50 border border-blue-100 rounded-2xl text-center">
+                            <p class="text-[10px] uppercase font-bold text-blue-400">Cash</p>
+                            <h3 class="text-xl font-bold text-blue-700" id="total-cash">₹0</h3>
+                        </div>
+                        <div class="p-4 bg-purple-50 border border-purple-100 rounded-2xl text-center">
+                            <p class="text-[10px] uppercase font-bold text-purple-400">UPI</p>
+                            <h3 class="text-xl font-bold text-purple-700" id="total-upi">₹0</h3>
+                        </div>
+                        <div class="p-4 bg-amber-50 border border-amber-100 rounded-2xl text-center">
+                            <p class="text-[10px] uppercase font-bold text-amber-500">Card</p>
+                            <h3 class="text-xl font-bold text-amber-700" id="total-card">₹0</h3>
+                        </div>
+                        <div class="p-4 bg-red-50 border border-red-100 rounded-2xl text-center">
+                            <p class="text-[10px] uppercase font-bold text-red-400">Due</p>
+                            <h3 class="text-xl font-bold text-red-700" id="total-due">₹0</h3>
+                        </div>
+                    </div>
+
+                    <div class="glass-card p-6 rounded-3xl shadow-sm space-y-4">
+                        <div class="flex flex-wrap items-center gap-3 bg-stone-50 p-3 rounded-2xl border border-stone-100">
+                            <input type="date" id="filterFromDate" onchange="renderHistory()" class="p-2 rounded-lg border border-stone-200 text-xs">
+                            <input type="date" id="filterToDate" onchange="renderHistory()" class="p-2 rounded-lg border border-stone-200 text-xs">
+                            <select id="filterMode" onchange="renderHistory()" class="p-2 rounded-lg border border-stone-200 text-xs font-bold">
+                                <option value="All">All Methods</option>
+                                <option value="Cash">Cash</option>
+                                <option value="UPI / GPay">UPI</option>
+                                <option value="Card">Card</option>
+                                <option value="Due">Due</option>
+                            </select>
+                            <button onclick="resetFilters()" class="text-[10px] text-stone-400 hover:text-stone-800 uppercase font-bold">Show All</button>
+                        </div>
+                        <div class="overflow-y-auto max-h-[400px]">
+                            <table class="w-full text-left">
+                                <thead>
+                                    <tr class="text-stone-400 text-[10px] uppercase border-b">
+                                        <th class="pb-3">Client</th>
+                                        <th class="pb-3">Mode</th>
+                                        <th class="pb-3">Total</th>
+                                        <th class="pb-3 text-right">Actions</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="history-table-body"></tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="lg:col-span-1">
+                <div id="print-area" class="glass-card p-8 rounded-[2.5rem] shadow-2xl border-t-8 border-stone-800 bg-white">
+                    <div class="text-center mb-6 border-b border-dashed pb-4">
+                        <h2 class="brand-font text-3xl text-stone-800">GLOWFLOW SALON</h2>
+                        <p class="text-[10px] text-stone-500 uppercase tracking-widest">Premium Beauty Care</p>
+                    </div>
+                    <div class="mb-4 text-xs space-y-1 text-stone-600">
+                        <div class="flex justify-between"><span>Client:</span> <span id="receipt-name" class="font-bold text-stone-800">---</span></div>
+                        <div class="flex justify-between"><span>Mobile:</span> <span id="receipt-phone">---</span></div>
+                        <div class="flex justify-between"><span>Date:</span> <span id="bill-date-display">---</span></div>
+                        <div class="flex justify-between"><span>Status:</span> <span id="receipt-paymode" class="font-bold">---</span></div>
+                    </div>
+                    <div id="cart-items" class="space-y-3 mb-4 min-h-[80px] py-4 border-y border-stone-100"></div>
+                    <div class="space-y-1 text-sm">
+                        <div id="discount-row" class="flex justify-between text-green-600 hidden">
+                            <span>Discount:</span><span>- ₹<span id="receipt-discount">0</span></span>
+                        </div>
+                        <div class="flex justify-between items-center text-2xl font-bold text-stone-900 pt-2">
+                            <span>TOTAL</span><span id="total-display">₹0</span>
+                        </div>
+                    </div>
+                    <div id="action-buttons" class="mt-8 space-y-3 no-print">
+                        <button onclick="saveAndShareWhatsApp()" class="w-full bg-green-600 text-white py-4 rounded-2xl font-bold shadow-lg uppercase transition hover:bg-green-700">
+                            <i class="fab fa-whatsapp mr-2"></i> Save & Share Image
+                        </button>
+                        <button onclick="saveAndSharePDF()" class="w-full bg-stone-800 text-white py-4 rounded-2xl font-bold shadow-lg uppercase transition hover:bg-stone-900">
+                            <i class="fas fa-file-pdf mr-2"></i> Save & Share PDF
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="support-ribbon no-print">
+        <i class="fab fa-whatsapp mr-2"></i> For any Help - Whatsapp Nitish 9988344156
+    </div>
+
+    <script>
+        const EXPIRY_DATE = new Date("2026-02-28");
+        let currentCart = [];
+        let savedBills = JSON.parse(localStorage.getItem('salonBills')) || [];
+
+        function checkLicense() {
+            const today = new Date();
+            if (today > EXPIRY_DATE) {
+                document.getElementById('login-form').classList.add('hidden');
+                document.getElementById('expiry-msg').classList.remove('hidden');
+                return false;
+            }
+            return true;
+        }
+
+        function handleLogin() {
+            if (!checkLicense()) return;
+            const userIn = document.getElementById('username').value;
+            const passIn = document.getElementById('password').value;
+            
+            if (userIn === 'admin' && passIn === '1234') {
+                // Save username but never save password
+                localStorage.setItem('glowflow_last_user', userIn);
+                localStorage.setItem('glowflow_authenticated', 'true');
+                showDashboard();
+            } else {
+                alert("Invalid Credentials");
+            }
+        }
+
+        function showDashboard() {
+            document.getElementById('login-overlay').classList.add('hidden');
+            document.getElementById('main-content').classList.remove('hidden');
+            renderHistory();
+        }
+
+        function handleLogout() {
+            // Authentication flag cleared on logout, ensuring manual password entry next time
+            localStorage.removeItem('glowflow_authenticated');
+            location.reload();
+        }
+
+        function formatPhoneNumber() {
+            const phoneInput = document.getElementById('custPhone');
+            let val = phoneInput.value.replace(/\D/g, '');
+            if (val.length === 10 && !val.startsWith('91')) {
+                phoneInput.value = '91' + val;
+            }
+        }
+
+        function updatePriceField() {
+            const dropdown = document.getElementById('serviceDropdown');
+            const selected = dropdown.options[dropdown.selectedIndex];
+            document.getElementById('servicePrice').value = selected.getAttribute('data-price') || 0;
+        }
+
+        function addSelectedService() {
+            const dropdown = document.getElementById('serviceDropdown');
+            const serviceName = dropdown.value === "Custom" ? "Other Service" : dropdown.value;
+            const servicePrice = document.getElementById('servicePrice').value;
+            if(!serviceName || !servicePrice) return;
+            currentCart.push({ name: serviceName, price: parseFloat(servicePrice) });
+            renderCart();
+            dropdown.selectedIndex = 0;
+            document.getElementById('servicePrice').value = '';
+        }
+
+        function renderCart() {
+            const name = document.getElementById('custName').value || "Guest Client";
+            const phone = document.getElementById('custPhone').value || "N/A";
+            const mode = document.getElementById('payMethod').value;
+            const discount = parseFloat(document.getElementById('billDiscount').value) || 0;
+            document.getElementById('receipt-name').innerText = name;
+            document.getElementById('receipt-phone').innerText = phone;
+            document.getElementById('receipt-paymode').innerText = mode;
+            document.getElementById('receipt-paymode').style.color = (mode === "Due") ? "#dc2626" : "#292524";
+            document.getElementById('bill-date-display').innerText = new Date().toLocaleString();
+            const container = document.getElementById('cart-items');
+            container.innerHTML = currentCart.map(item => `<div class="flex justify-between text-xs"><span>${item.name}</span><span class="font-mono">₹${item.price.toFixed(2)}</span></div>`).join('');
+            const total = currentCart.reduce((s, i) => s + i.price, 0) - discount;
+            if(discount > 0) {
+                document.getElementById('discount-row').classList.remove('hidden');
+                document.getElementById('receipt-discount').innerText = discount.toFixed(2);
+            } else {
+                document.getElementById('discount-row').classList.add('hidden');
+            }
+            document.getElementById('total-display').innerText = `₹${total.toFixed(2)}`;
+        }
+
+        function saveBill() {
+            formatPhoneNumber();
+            const phone = document.getElementById('custPhone').value;
+            if (currentCart.length === 0 || !phone) {
+                alert("Add services and phone number.");
+                return null;
+            }
+            const discount = parseFloat(document.getElementById('billDiscount').value) || 0;
+            const bill = {
+                id: Date.now(),
+                date: new Date().toLocaleDateString('en-CA'),
+                fullDate: new Date().toLocaleString(),
+                customer: document.getElementById('custName').value || "Guest",
+                phone: phone,
+                mode: document.getElementById('payMethod').value,
+                discount: discount.toFixed(2),
+                total: (currentCart.reduce((s, i) => s + i.price, 0) - discount).toFixed(2),
+                items: JSON.stringify(currentCart)
+            };
+            savedBills.unshift(bill);
+            localStorage.setItem('salonBills', JSON.stringify(savedBills));
+            renderHistory();
+            return bill;
+        }
+
+        async function saveAndShareWhatsApp() {
+            const bill = saveBill();
+            if(!bill) return;
+
+            const isMobile = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
+            const cleanPhone = bill.phone.replace(/\D/g, '');
+            const receipt = document.getElementById('print-area');
+            const btns = document.getElementById('action-buttons');
+
+            btns.classList.add('hidden');
+            
+            try {
+                const canvas = await html2canvas(receipt, { scale: 3, backgroundColor: "#ffffff" });
+                canvas.toBlob(async (blob) => {
+                    if (navigator.clipboard && navigator.clipboard.write) {
+                        try {
+                            const data = [new ClipboardItem({ [blob.type]: blob })];
+                            await navigator.clipboard.write(data);
+                        } catch (err) { console.error(err); }
+                    }
+
+                    const whatsappUrl = isMobile 
+                        ? `whatsapp://send?phone=${cleanPhone}`
+                        : `https://web.whatsapp.com/send?phone=${cleanPhone}`;
+
+                    if (isMobile) window.location.href = whatsappUrl;
+                    else window.open(whatsappUrl, '_blank');
+                    
+                    window.print();
+                    btns.classList.remove('hidden');
+                    clearPOS();
+                }, 'image/png');
+            } catch (e) {
+                btns.classList.remove('hidden');
+            }
+        }
+
+        async function saveAndSharePDF() {
+            const bill = saveBill();
+            if(!bill) return;
+
+            const isMobile = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
+            const cleanPhone = bill.phone.replace(/\D/g, '');
+            const receipt = document.getElementById('print-area');
+            const btns = document.getElementById('action-buttons');
+
+            btns.classList.add('hidden');
+
+            try {
+                const canvas = await html2canvas(receipt, { scale: 3, backgroundColor: "#ffffff" });
+                canvas.toBlob(async (blob) => {
+                    const file = new File([blob], `Invoice_${bill.id}.png`, { type: 'image/png' });
+                    
+                    if (navigator.canShare && navigator.canShare({ files: [file] })) {
+                        try {
+                            await navigator.share({
+                                files: [file],
+                                title: 'Salon Invoice',
+                                text: `Invoice for ${bill.customer}`
+                            });
+                        } catch (err) { console.error(err); }
+                    }
+
+                    const whatsappUrl = isMobile 
+                        ? `whatsapp://send?phone=${cleanPhone}`
+                        : `https://web.whatsapp.com/send?phone=${cleanPhone}`;
+
+                    if (isMobile) window.location.href = whatsappUrl;
+                    else window.open(whatsappUrl, '_blank');
+                    
+                    window.print();
+                    btns.classList.remove('hidden');
+                    clearPOS();
+                });
+            } catch (e) {
+                btns.classList.remove('hidden');
+            }
+        }
+
+        function renderHistory() {
+            const fromDate = document.getElementById('filterFromDate').value;
+            const toDate = document.getElementById('filterToDate').value;
+            const filterMode = document.getElementById('filterMode').value;
+            const body = document.getElementById('history-table-body');
+            let totals = { Cash: 0, "UPI / GPay": 0, Card: 0, Due: 0 };
+            const filtered = savedBills.filter(b => {
+                const dateMatch = (!fromDate || b.date >= fromDate) && (!toDate || b.date <= toDate);
+                const modeMatch = filterMode !== "All" ? b.mode === filterMode : true;
+                if (dateMatch) { totals[b.mode] = (totals[b.mode] || 0) + parseFloat(b.total); }
+                return dateMatch && modeMatch;
+            });
+            document.getElementById('total-cash').innerText = `₹${totals.Cash.toFixed(0)}`;
+            document.getElementById('total-upi').innerText = `₹${totals["UPI / GPay"].toFixed(0)}`;
+            document.getElementById('total-card').innerText = `₹${totals.Card.toFixed(0)}`;
+            document.getElementById('total-due').innerText = `₹${totals.Due.toFixed(0)}`;
+
+            body.innerHTML = filtered.map(b => `
+                <tr onclick="loadBillToReceiptById(${b.id})" class="border-b border-stone-100 text-xs cursor-pointer ${b.mode === 'Due' ? 'due-row' : ''}">
+                    <td class="py-3 font-bold">${b.customer}</td>
+                    <td class="py-3 uppercase font-bold text-[9px]">${b.mode}</td>
+                    <td class="py-3 font-bold">₹${b.total}</td>
+                    <td class="py-3 text-right space-x-2">
+                        ${b.mode === 'Due' ? `<button onclick="event.stopPropagation(); markAsPaid(${b.id})" class="text-green-600 hover:text-green-800 font-bold px-2 py-1 bg-green-50 rounded border border-green-200">PAID</button>` : ''}
+                        <button onclick="event.stopPropagation(); reprintBill(${b.id})" class="text-stone-400 hover:text-stone-900"><i class="fas fa-print"></i></button>
+                        <button onclick="event.stopPropagation(); deleteBill(${b.id})" class="text-red-200 hover:text-red-500"><i class="fas fa-trash"></i></button>
+                    </td>
+                </tr>
+            `).join('');
+        }
+
+        function markAsPaid(id) {
+            const method = prompt("Select Payment Method:\n1. Cash\n2. UPI / GPay\n3. Card", "1");
+            let modeLabel = method === "1" ? "Cash" : method === "2" ? "UPI / GPay" : method === "3" ? "Card" : null;
+            if (!modeLabel) return;
+
+            const index = savedBills.findIndex(b => b.id === id);
+            if (index !== -1) {
+                savedBills[index].mode = modeLabel;
+                savedBills[index].fullDate = `Paid via ${modeLabel} (Settled on ${new Date().toLocaleString()})`;
+                localStorage.setItem('salonBills', JSON.stringify(savedBills));
+                loadBillToReceipt(savedBills[index]);
+                renderHistory();
+            }
+        }
+
+        function loadBillToReceiptById(id) {
+            const bill = savedBills.find(b => b.id === id);
+            if (bill) loadBillToReceipt(bill);
+        }
+
+        function loadBillToReceipt(b) {
+            document.getElementById('receipt-name').innerText = b.customer;
+            document.getElementById('receipt-phone').innerText = b.phone;
+            document.getElementById('receipt-paymode').innerText = b.mode;
+            document.getElementById('receipt-paymode').style.color = (b.mode === "Due") ? "#dc2626" : "#292524";
+            document.getElementById('bill-date-display').innerText = b.fullDate;
+            document.getElementById('receipt-discount').innerText = b.discount;
+            let items = [];
+            try { items = JSON.parse(b.items); } catch(e) { items = []; }
+            document.getElementById('cart-items').innerHTML = items.map(item => `
+                <div class="flex justify-between text-xs pb-1"><span>${item.name}</span><span class="font-mono font-bold">₹${parseFloat(item.price).toFixed(2)}</span></div>
+            `).join('');
+            document.getElementById('total-display').innerText = `₹${parseFloat(b.total).toFixed(2)}`;
+            if(parseFloat(b.discount) > 0) document.getElementById('discount-row').classList.remove('hidden');
+            else document.getElementById('discount-row').classList.add('hidden');
+        }
+
+        function reprintBill(id) {
+            const b = savedBills.find(x => x.id === id);
+            if (!b) return;
+            loadBillToReceipt(b);
+            setTimeout(() => { window.print(); }, 800);
+        }
+
+        function resetFilters() {
+            document.getElementById('filterFromDate').value = "";
+            document.getElementById('filterToDate').value = "";
+            document.getElementById('filterMode').value = "All";
+            renderHistory();
+        }
+
+        function clearPOS() {
+            currentCart = [];
+            document.getElementById('custName').value = '';
+            document.getElementById('custPhone').value = '';
+            document.getElementById('billDiscount').value = '';
+            document.getElementById('payMethod').selectedIndex = 0;
+            renderCart();
+        }
+
+        function deleteBill(id) { if(confirm("Delete invoice?")) { savedBills = savedBills.filter(b => b.id !== id); localStorage.setItem('salonBills', JSON.stringify(savedBills)); renderHistory(); } }
+        
+        function switchTab(tabId) {
+            document.querySelectorAll('.tab-content').forEach(t => t.classList.add('hidden'));
+            document.getElementById(tabId).classList.remove('hidden');
+            document.querySelectorAll('nav button').forEach(b => b.classList.remove('tab-active', 'text-stone-400'));
+            document.getElementById('nav-' + tabId.split('-')[0]).classList.add('tab-active');
+            if(tabId === 'history-tab') renderHistory();
+        }
+
+        window.onload = () => { 
+            // Load previous username if it exists
+            const savedUser = localStorage.getItem('glowflow_last_user');
+            if(savedUser) document.getElementById('username').value = savedUser;
+
+            if (checkLicense()) {
+                // If previously authenticated in this session, show dashboard
+                if (localStorage.getItem('glowflow_authenticated') === 'true') {
+                    showDashboard();
+                }
+            }
+        };
+    </script>
+</body>
+</html>
